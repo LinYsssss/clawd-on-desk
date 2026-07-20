@@ -3363,6 +3363,9 @@ registerDoctorIpc({
   getLocale: () => _settingsController.get("lang") || "en",
 });
 
+const { registerCredentialIpc } = require("./credential-ipc");
+registerCredentialIpc({ ipcMain, clipboard });
+
 // ── Remote SSH (Phase 2) ──
 //
 // Runtime owner of background SSH tunnels. Profile CRUD goes through
