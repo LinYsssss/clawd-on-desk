@@ -3368,6 +3368,8 @@ registerCredentialIpc({ ipcMain, clipboard });
 
 const { createProxyController } = require("./proxy-controller");
 const { registerProxyIpc } = require("./proxy-ipc");
+const { parseUsage } = require("./usage-parser");
+const { appendUsage } = require("./usage-store");
 function listenProxy(server, startPort) {
   return new Promise((resolve, reject) => {
     let port = startPort;
@@ -3381,7 +3383,21 @@ function listenProxy(server, startPort) {
     tryOne();
   });
 }
-const _proxyController = createProxyController({ listen: listenProxy });
+function recordProxyUsage({ agentId, statusCode, contentType, bodyText }) {
+  const u = parseUsage({ text: bodyText, agentId, contentType });
+  if (!u) return;
+  appendUsage({
+    ts: Math.floor(Date.now() / 1000),
+    agentId,
+    model: u.model || "",
+    input: u.input,
+    output: u.output,
+    cacheRead: u.cacheRead,
+    cacheCreation: u.cacheCreation,
+    status: statusCode,
+  });
+}
+const _proxyController = createProxyController({ listen: listenProxy, onComplete: recordProxyUsage });
 registerProxyIpc({ ipcMain, controller: _proxyController });
 _proxyController.startIfNeeded();
 

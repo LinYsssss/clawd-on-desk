@@ -19,6 +19,7 @@ function createProxyController(deps = {}) {
   const writer = deps.writer || writerDefault;
   const makeServer = deps.createServer || createProxyServer;
   const listen = deps.listen || (async () => PROXY_DEFAULT_PORT);
+  const onCompleteHook = deps.onComplete || null;
 
   let config = loadProxyConfig({ fs, homeDir });
   let server = null;
@@ -29,7 +30,7 @@ function createProxyController(deps = {}) {
 
   async function ensureServer() {
     if (running) return config.port;
-    server = makeServer({ resolveUpstream });
+    server = makeServer({ resolveUpstream, onComplete: onCompleteHook });
     const bound = await listen(server, config.port);
     config.port = bound;
     running = true;

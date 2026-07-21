@@ -54,3 +54,31 @@ test("unknown agent returns 502", () => {
   server._handler(req, res);
   assert.strictEqual(code, 502);
 });
+
+test("tees response body to onComplete while still streaming to client", () => {
+  const chunks = ["data: {\"a\":1}\n", "data: {\"usage\":{\"prompt_tokens\":5}}\n"];
+  const fakeHttps = {
+    request(opts, cb) {
+      const upRes = new EventEmitter();
+      upRes.statusCode = 200; upRes.headers = { "content-type": "text/event-stream" };
+      const req = new EventEmitter(); req.pipe = () => {}; req.end = () => {};
+      setImmediate(() => { cb(upRes); for (const c of chunks) upRes.emit("data", Buffer.from(c)); upRes.emit("end"); });
+      return req;
+    },
+  };
+  const fakeHttp = { createServer: (h) => ({ _handler: h }) };
+  let seen = null; const written = [];
+  const server = createProxyServer({
+    resolveUpstream: () => "https://up/v1", httpImpl: fakeHttp, httpsImpl: fakeHttps,
+    onComplete: (info) => { seen = info; },
+  });
+  const res = { writeHead() {}, write(c) { written.push(c.toString()); }, end() {}, headersSent: false };
+  const req = new EventEmitter(); req.url = "/codex/chat"; req.method = "POST"; req.headers = {}; req.pipe = () => {};
+  server._handler(req, res);
+  return new Promise((r) => setImmediate(() => setImmediate(() => {
+    assert.strictEqual(written.join(""), chunks.join(""));
+    assert.strictEqual(seen.agentId, "codex");
+    assert.ok(seen.bodyText.includes("prompt_tokens"));
+    r();
+  })));
+});

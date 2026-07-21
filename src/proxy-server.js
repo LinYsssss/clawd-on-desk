@@ -24,7 +24,7 @@ function buildUpstreamUrl(upstream, rest) {
   return `${base}${suffix}`;
 }
 
-function createProxyServer({ resolveUpstream, httpImpl = httpDefault, httpsImpl = httpsDefault } = {}) {
+function createProxyServer({ resolveUpstream, onComplete, httpImpl = httpDefault, httpsImpl = httpsDefault } = {}) {
   return httpImpl.createServer((req, res) => {
     const { agentId, rest } = parseProxyPath(req.url);
     const upstream = agentId ? resolveUpstream(agentId) : null;
@@ -47,7 +47,20 @@ function createProxyServer({ resolveUpstream, httpImpl = httpDefault, httpsImpl 
         method: req.method,
         headers,
       },
-      (upRes) => { res.writeHead(upRes.statusCode || 502, upRes.headers); upRes.pipe(res); }
+      (upRes) => {
+        res.writeHead(upRes.statusCode || 502, upRes.headers);
+        if (!onComplete) { upRes.pipe(res); return; }
+        // Tee: raw bytes still stream to the client; keep a bounded decoded tail
+        // for usage parsing (usage lives at/near the end of SSE streams).
+        const CAP = 512 * 1024;
+        let tail = "";
+        upRes.on("data", (c) => { res.write(c); tail = (tail + c.toString("utf8")).slice(-CAP); });
+        upRes.on("end", () => {
+          res.end();
+          try { onComplete({ agentId, statusCode: upRes.statusCode || 0, contentType: upRes.headers["content-type"] || "", bodyText: tail }); } catch {}
+        });
+        upRes.on("error", () => { try { res.end(); } catch {} });
+      }
     );
     upReq.on("error", () => { if (!res.headersSent) res.writeHead(502); res.end(); });
     req.pipe(upReq);
