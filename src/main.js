@@ -3366,6 +3366,25 @@ registerDoctorIpc({
 const { registerCredentialIpc } = require("./credential-ipc");
 registerCredentialIpc({ ipcMain, clipboard });
 
+const { createProxyController } = require("./proxy-controller");
+const { registerProxyIpc } = require("./proxy-ipc");
+function listenProxy(server, startPort) {
+  return new Promise((resolve, reject) => {
+    let port = startPort;
+    const tryOne = () => {
+      server.once("error", (err) => {
+        if (err && err.code === "EADDRINUSE" && port < startPort + 10) { port += 1; setImmediate(tryOne); }
+        else reject(err);
+      });
+      server.listen(port, "127.0.0.1", () => resolve(port));
+    };
+    tryOne();
+  });
+}
+const _proxyController = createProxyController({ listen: listenProxy });
+registerProxyIpc({ ipcMain, controller: _proxyController });
+_proxyController.startIfNeeded();
+
 // ── Remote SSH (Phase 2) ──
 //
 // Runtime owner of background SSH tunnels. Profile CRUD goes through

@@ -181,6 +181,12 @@ contextBridge.exposeInMainWorld("credentials", {
   fetchModels: (agentId) => ipcRenderer.invoke("credentials:fetch-models", { agentId }),
 });
 
+contextBridge.exposeInMainWorld("proxy", {
+  status: () => ipcRenderer.invoke("proxy:status"),
+  enable: (agentId) => ipcRenderer.invoke("proxy:enable", agentId),
+  disable: (agentId) => ipcRenderer.invoke("proxy:disable", agentId),
+});
+
 // ── Remote SSH (Phase 2) ──
 //
 // Surface: window.remoteSsh
