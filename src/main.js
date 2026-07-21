@@ -3401,6 +3401,9 @@ const _proxyController = createProxyController({ listen: listenProxy, onComplete
 registerProxyIpc({ ipcMain, controller: _proxyController });
 _proxyController.startIfNeeded();
 
+const { registerUsageIpc } = require("./usage-ipc");
+registerUsageIpc({ ipcMain });
+
 // ── Remote SSH (Phase 2) ──
 //
 // Runtime owner of background SSH tunnels. Profile CRUD goes through

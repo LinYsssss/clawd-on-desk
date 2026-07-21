@@ -187,6 +187,10 @@ contextBridge.exposeInMainWorld("proxy", {
   disable: (agentId) => ipcRenderer.invoke("proxy:disable", agentId),
 });
 
+contextBridge.exposeInMainWorld("usage", {
+  stats: () => ipcRenderer.invoke("usage:stats"),
+});
+
 // ── Remote SSH (Phase 2) ──
 //
 // Surface: window.remoteSsh
