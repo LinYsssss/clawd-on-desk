@@ -180,6 +180,37 @@
 
   function buildRow(row, list) { return buildReadRow(row, list); }
 
+  function statTile(label, value) {
+    const tile = document.createElement("div");
+    tile.className = "about-info-row";
+    const l = document.createElement("div"); l.className = "about-info-label"; l.textContent = label;
+    const v = document.createElement("div"); v.className = "about-info-value"; v.textContent = value;
+    tile.appendChild(l); tile.appendChild(v);
+    return tile;
+  }
+
+  function renderUsageStats(parent) {
+    if (!window.usage || typeof window.usage.stats !== "function") return;
+    const sec = document.createElement("section");
+    sec.className = "section";
+    const h = document.createElement("h3");
+    h.textContent = t("usageTitle");
+    sec.appendChild(h);
+    parent.appendChild(sec);
+    window.usage.stats().then((s) => {
+      if (!s) return;
+      const n = (x) => Number(x || 0).toLocaleString();
+      sec.appendChild(statTile(t("usageRealTokens"), n(s.totalTokens)));
+      sec.appendChild(statTile(t("usageRequests"), n(s.requests)));
+      sec.appendChild(statTile(t("usageCost"), "$" + Number(s.cost || 0).toFixed(4)));
+      sec.appendChild(statTile(t("usageInput"), n(s.input)));
+      sec.appendChild(statTile(t("usageOutput"), n(s.output)));
+      sec.appendChild(statTile(t("usageCacheCreate"), n(s.cacheCreation)));
+      sec.appendChild(statTile(t("usageCacheHit"), n(s.cacheRead)));
+      sec.appendChild(statTile(t("usageCacheRate"), (Number(s.cacheHitRate || 0) * 100).toFixed(1) + "%"));
+    }).catch(() => {});
+  }
+
   function render(parent) {
     const title = document.createElement("h2");
     title.className = "about-title";
@@ -189,6 +220,7 @@
     hint.className = "about-tagline";
     hint.textContent = t("credentialsHint");
     parent.appendChild(hint);
+    renderUsageStats(parent);
     const section = document.createElement("section");
     section.className = "section";
     parent.appendChild(section);
