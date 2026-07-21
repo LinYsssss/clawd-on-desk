@@ -177,6 +177,8 @@ contextBridge.exposeInMainWorld("credentials", {
   readAll: () => ipcRenderer.invoke("credentials:read-all"),
   reveal: (agentId) => ipcRenderer.invoke("credentials:reveal", agentId),
   copy: (agentId) => ipcRenderer.invoke("credentials:copy", agentId),
+  saveConfig: (payload) => ipcRenderer.invoke("credentials:save-config", payload),
+  fetchModels: (agentId) => ipcRenderer.invoke("credentials:fetch-models", { agentId }),
 });
 
 // ── Remote SSH (Phase 2) ──

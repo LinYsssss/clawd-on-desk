@@ -187,4 +187,12 @@ function revealAgentToken(agentId, opts = {}) {
   return { agentId, token: r.token, found: r.found };
 }
 
-module.exports = { readAgentCredential, readAllCredentials, revealAgentToken };
+// Full result (incl. raw token + baseUrl + model) for one agent by id, or null.
+// Used by the fetch-models IPC to obtain the current baseUrl+token.
+function readAgentCredentialById(agentId, opts = {}) {
+  const source = getCredentialSources().find((s) => s.agentId === agentId);
+  if (!source) return null;
+  return readAgentCredential(source, opts);
+}
+
+module.exports = { readAgentCredential, readAllCredentials, revealAgentToken, readAgentCredentialById };
