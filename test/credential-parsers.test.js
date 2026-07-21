@@ -70,8 +70,19 @@ test("normalizeBaseUrl strips trailing slash and blanks", () => {
   assert.strictEqual(p.normalizeBaseUrl(null), null);
 });
 
+test("parseDotenv strips an inline comment on an unquoted value", () => {
+  const env = p.parseDotenv([
+    "GEMINI_API_KEY=sk-real # personal key",
+    'QUOTED="sk-with # hash"',
+    "TRAIL=sk-tight#nospace",
+  ].join("\n"));
+  assert.strictEqual(env.GEMINI_API_KEY, "sk-real");
+  assert.strictEqual(env.QUOTED, "sk-with # hash");
+  assert.strictEqual(env.TRAIL, "sk-tight#nospace");
+});
+
 test("maskToken masks short and long tokens", () => {
   assert.strictEqual(p.maskToken(null), null);
-  assert.strictEqual(p.maskToken("short"), "•••••");
+  assert.strictEqual(p.maskToken("short"), "••••••");
   assert.strictEqual(p.maskToken("sk-ant-abcdef123456"), "sk-a…3456");
 });

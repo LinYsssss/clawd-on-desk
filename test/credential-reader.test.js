@@ -66,6 +66,17 @@ test("opencode reads nested provider.options.apiKey with env ref", () => {
   assert.strictEqual(r.baseUrl, "https://oc/v1");
 });
 
+test("reads claude-code token despite a UTF-8 BOM", () => {
+  const fs = makeFs({
+    [path.join(HOME, ".claude", "settings.json")]:
+      "﻿" + JSON.stringify({ env: { ANTHROPIC_AUTH_TOKEN: "sk-ant-bomtest-1234" } }),
+  });
+  const r = readAgentCredential(src("claude-code"), { fs, homeDir: HOME });
+  assert.strictEqual(r.found, true);
+  assert.strictEqual(r.token, "sk-ant-bomtest-1234");
+  assert.strictEqual(r.error, null);
+});
+
 test("missing file yields found:false, no error", () => {
   const r = readAgentCredential(src("hermes"), { fs: makeFs({}), homeDir: HOME });
   assert.strictEqual(r.found, false);

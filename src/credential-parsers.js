@@ -19,6 +19,11 @@ function parseDotenv(text) {
     if ((value.startsWith('"') && value.endsWith('"') && value.length >= 2)
         || (value.startsWith("'") && value.endsWith("'") && value.length >= 2)) {
       value = value.slice(1, -1);
+    } else {
+      // Strip an inline comment on an unquoted value ("sk # note" -> "sk"),
+      // but only when a space precedes the # (so "sk#literal" is preserved).
+      const hash = value.search(/\s#/);
+      if (hash !== -1) value = value.slice(0, hash).trim();
     }
     out[key] = value;
   }
@@ -87,7 +92,7 @@ function normalizeBaseUrl(value) {
 
 function maskToken(token) {
   if (typeof token !== "string" || token === "") return null;
-  if (token.length <= 8) return "•".repeat(token.length);
+  if (token.length <= 8) return "••••••"; // fixed width: do not disclose short-token length
   return `${token.slice(0, 4)}…${token.slice(-4)}`;
 }
 

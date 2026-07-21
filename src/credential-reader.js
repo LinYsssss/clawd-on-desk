@@ -11,16 +11,6 @@ const os = require("os");
 const path = require("path");
 const { parse: parseJsoncRaw } = require("jsonc-parser");
 
-// jsonc-parser is tolerant: it never throws on malformed input, reporting
-// problems via an out-param errors array instead. Surface that as a thrown
-// error so the extract try/catch treats a corrupt config as a parse failure.
-function parseJsonc(text) {
-  const errors = [];
-  const value = parseJsoncRaw(text, errors, { allowTrailingComma: true });
-  if (errors.length > 0) throw new Error("invalid JSON");
-  return value;
-}
-
 const { getCredentialSources } = require("./credential-sources");
 const {
   parseDotenv,
@@ -32,6 +22,16 @@ const {
   normalizeBaseUrl,
   maskToken,
 } = require("./credential-parsers");
+
+// jsonc-parser is tolerant: it never throws on malformed input, reporting
+// problems via an out-param errors array instead. Surface that as a thrown
+// error so the extract try/catch treats a corrupt config as a parse failure.
+function parseJsonc(text) {
+  const errors = [];
+  const value = parseJsoncRaw(text, errors, { allowTrailingComma: true });
+  if (errors.length > 0) throw new Error("invalid JSON");
+  return value;
+}
 
 function normalizeOpts(opts = {}) {
   return {
@@ -51,7 +51,12 @@ function candidatePath(candidate, o) {
 
 function readText(o, filePath) {
   try {
-    return { text: o.fs.readFileSync(filePath, "utf8"), missing: false };
+    // Strip a leading UTF-8 BOM: fs does not remove it and jsonc-parser flags
+    // it as a parse error, which would make a valid BOM-saved config (common
+    // from PowerShell Out-File on Windows) read as unreadable.
+    let raw = o.fs.readFileSync(filePath, "utf8");
+    if (typeof raw === "string" && raw.charCodeAt(0) === 0xFEFF) raw = raw.slice(1);
+    return { text: raw, missing: false };
   } catch (err) {
     if (err && err.code === "ENOENT") return { text: null, missing: true };
     return { text: null, missing: false, error: err && err.message ? err.message : String(err) };
