@@ -181,12 +181,6 @@ contextBridge.exposeInMainWorld("credentials", {
   fetchModels: (agentId) => ipcRenderer.invoke("credentials:fetch-models", { agentId }),
 });
 
-contextBridge.exposeInMainWorld("proxy", {
-  status: () => ipcRenderer.invoke("proxy:status"),
-  enable: (agentId) => ipcRenderer.invoke("proxy:enable", agentId),
-  disable: (agentId) => ipcRenderer.invoke("proxy:disable", agentId),
-});
-
 contextBridge.exposeInMainWorld("usage", {
   stats: () => ipcRenderer.invoke("usage:stats"),
 });

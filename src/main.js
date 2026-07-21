@@ -3366,43 +3366,11 @@ registerDoctorIpc({
 const { registerCredentialIpc } = require("./credential-ipc");
 registerCredentialIpc({ ipcMain, clipboard });
 
-const { createProxyController } = require("./proxy-controller");
-const { registerProxyIpc } = require("./proxy-ipc");
-const { parseUsage } = require("./usage-parser");
-const { appendUsage } = require("./usage-store");
-function listenProxy(server, startPort) {
-  return new Promise((resolve, reject) => {
-    let port = startPort;
-    const tryOne = () => {
-      server.once("error", (err) => {
-        if (err && err.code === "EADDRINUSE" && port < startPort + 10) { port += 1; setImmediate(tryOne); }
-        else reject(err);
-      });
-      server.listen(port, "127.0.0.1", () => resolve(port));
-    };
-    tryOne();
-  });
-}
-function recordProxyUsage({ agentId, statusCode, contentType, bodyText }) {
-  const u = parseUsage({ text: bodyText, agentId, contentType });
-  if (!u) return;
-  appendUsage({
-    ts: Math.floor(Date.now() / 1000),
-    agentId,
-    model: u.model || "",
-    input: u.input,
-    output: u.output,
-    cacheRead: u.cacheRead,
-    cacheCreation: u.cacheCreation,
-    status: statusCode,
-  });
-}
-const _proxyController = createProxyController({ listen: listenProxy, onComplete: recordProxyUsage });
-registerProxyIpc({ ipcMain, controller: _proxyController });
-_proxyController.startIfNeeded();
-
-const { registerUsageIpc } = require("./usage-ipc");
+// Usage statistics read straight from each CLI's own session logs (no proxy).
+const { registerUsageIpc, syncAndAggregate } = require("./usage-ipc");
 registerUsageIpc({ ipcMain });
+// Warm the usage store at boot so the first dashboard open is instant.
+setImmediate(() => { try { syncAndAggregate(); } catch {} });
 
 // ── Remote SSH (Phase 2) ──
 //

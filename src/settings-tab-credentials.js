@@ -48,29 +48,6 @@
     edit.addEventListener("click", () => { el.replaceWith(buildEditRow(row, list)); });
     value.appendChild(edit);
 
-    if (window.proxy && typeof window.proxy.status === "function") {
-      const proxyBtn = document.createElement("button");
-      proxyBtn.className = "about-check-update-btn";
-      proxyBtn.type = "button";
-      proxyBtn.textContent = t("credentialsProxy");
-      proxyBtn.title = t("credentialsProxyHint");
-      window.proxy.status().then((st) => {
-        const on = st && st.agents && st.agents[row.agentId] && st.agents[row.agentId].enabled;
-        if (on) proxyBtn.textContent = t("credentialsProxyOn");
-        proxyBtn.dataset.on = on ? "1" : "0";
-      }).catch(() => {});
-      proxyBtn.addEventListener("click", () => {
-        const turningOn = proxyBtn.dataset.on !== "1";
-        proxyBtn.disabled = true;
-        const p = turningOn ? window.proxy.enable(row.agentId) : window.proxy.disable(row.agentId);
-        p.then((res) => {
-          ops.showToast(t(res && res.ok ? "credentialsSaved" : "credentialsSaveFailed"), { ttl: 2000 });
-          if (res && res.ok) refresh(list);
-        }).catch(() => {}).finally(() => { proxyBtn.disabled = false; });
-      });
-      value.appendChild(proxyBtn);
-    }
-
     el.appendChild(label);
     el.appendChild(value);
     return el;

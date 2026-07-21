@@ -4,14 +4,20 @@ const assert = require("node:assert");
 const { registerUsageIpc } = require("../src/usage-ipc");
 function makeIpc() { const h = {}; return { handle: (c, f) => { h[c] = f; }, invoke: (c, ...a) => h[c]({}, ...a), channels: () => Object.keys(h) }; }
 
-test("usage:stats reads the store and aggregates", async () => {
+test("usage:stats runs the injected sync function and returns its result", async () => {
   const ipc = makeIpc();
-  registerUsageIpc({
-    ipcMain: ipc,
-    store: { readUsage: () => [{ input: 10, output: 5, cacheRead: 0, cacheCreation: 0, model: "gpt-4o" }] },
-  });
+  let called = 0;
+  registerUsageIpc({ ipcMain: ipc, sync: () => { called += 1; return { requests: 3, totalTokens: 100 }; } });
   assert.deepStrictEqual(ipc.channels(), ["usage:stats"]);
-  const stats = await ipc.invoke("usage:stats");
-  assert.strictEqual(stats.requests, 1);
-  assert.strictEqual(stats.totalTokens, 15);
+  const r = await ipc.invoke("usage:stats");
+  assert.strictEqual(called, 1);
+  assert.strictEqual(r.requests, 3);
+});
+
+test("usage:stats never rejects; a failing sync returns a zeroed shape", async () => {
+  const ipc = makeIpc();
+  registerUsageIpc({ ipcMain: ipc, sync: () => { throw new Error("boom"); } });
+  const r = await ipc.invoke("usage:stats");
+  assert.strictEqual(r.requests, 0);
+  assert.strictEqual(r.totalTokens, 0);
 });
