@@ -91,6 +91,35 @@ test("malformed JSON yields found:false with an error string", () => {
   assert.ok(typeof r.error === "string" && r.error.length > 0);
 });
 
+test("reads model from claude settings.json env", () => {
+  const fs = makeFs({
+    [path.join(HOME, ".claude", "settings.json")]: JSON.stringify({
+      env: { ANTHROPIC_AUTH_TOKEN: "sk-ant-modeltest12", ANTHROPIC_MODEL: "claude-opus-4-8" },
+    }),
+  });
+  const r = readAgentCredential(src("claude-code"), { fs, homeDir: HOME });
+  assert.strictEqual(r.model, "claude-opus-4-8");
+});
+
+test("reads model from codex config.toml alongside auth.json token", () => {
+  const fs = makeFs({
+    [path.join(HOME, ".codex", "auth.json")]: JSON.stringify({ OPENAI_API_KEY: "sk-codex-123456789" }),
+    [path.join(HOME, ".codex", "config.toml")]: 'model = "gpt-5-codex"\nbase_url = "https://x/v1"\n',
+  });
+  const r = readAgentCredential(src("codex"), { fs, homeDir: HOME });
+  assert.strictEqual(r.model, "gpt-5-codex");
+});
+
+test("reads model from opencode provider entry", () => {
+  const fs = makeFs({
+    [path.join(HOME, ".config", "opencode", "opencode.json")]: JSON.stringify({
+      provider: { myapi: { model: "gpt-4o", options: { apiKey: "sk-oc-1234567", baseURL: "https://oc/v1" } } },
+    }),
+  });
+  const r = readAgentCredential(src("opencode"), { fs, homeDir: HOME });
+  assert.strictEqual(r.model, "gpt-4o");
+});
+
 test("readAllCredentials never leaks raw token", () => {
   const fs = makeFs({
     [path.join(HOME, ".claude", "settings.json")]: JSON.stringify({ env: { ANTHROPIC_AUTH_TOKEN: "sk-ant-secret-999999" } }),

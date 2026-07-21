@@ -74,6 +74,7 @@ function extractCandidate(candidate, text, o) {
         return {
           token: firstNonEmpty(env, candidate.tokenKeys || []),
           baseUrl: candidate.baseUrlKey ? normalizeBaseUrl(env[candidate.baseUrlKey]) : null,
+          model: candidate.modelKey ? firstNonEmpty(env, [candidate.modelKey]) : null,
           error: null,
         };
       }
@@ -82,19 +83,25 @@ function extractCandidate(candidate, text, o) {
         return {
           token: firstNonEmpty(obj, candidate.tokenKeys || []),
           baseUrl: candidate.baseUrlKey ? normalizeBaseUrl(obj[candidate.baseUrlKey]) : null,
+          model: candidate.modelKey ? firstNonEmpty(obj, [candidate.modelKey]) : null,
           error: null,
         };
       }
       case "json-provider": {
         const obj = parseJsonc(text) || {};
         const { token, baseUrl } = extractFromProviderJson(obj, {});
-        return { token: token ? resolveEnvRef(token, o.env).trim() || null : null, baseUrl: normalizeBaseUrl(baseUrl), error: null };
+        const providers = obj && obj.provider && typeof obj.provider === "object" ? obj.provider : {};
+        const firstName = Object.keys(providers)[0];
+        const model = firstName && providers[firstName] && typeof providers[firstName].model === "string" && providers[firstName].model.trim()
+          ? providers[firstName].model.trim() : null;
+        return { token: token ? resolveEnvRef(token, o.env).trim() || null : null, baseUrl: normalizeBaseUrl(baseUrl), model, error: null };
       }
       case "dotenv": {
         const env = parseDotenv(text);
         return {
           token: firstNonEmpty(env, candidate.tokenKeys || []),
           baseUrl: candidate.baseUrlKey ? normalizeBaseUrl(env[candidate.baseUrlKey]) : null,
+          model: candidate.modelKey ? firstNonEmpty(env, [candidate.modelKey]) : null,
           error: null,
         };
       }
@@ -103,6 +110,7 @@ function extractCandidate(candidate, text, o) {
         return {
           token: tokenKey ? extractTomlScalar(text, tokenKey) : null,
           baseUrl: candidate.baseUrlKey ? normalizeBaseUrl(extractTomlScalar(text, candidate.baseUrlKey)) : null,
+          model: candidate.modelKey ? extractTomlScalar(text, candidate.modelKey) : null,
           error: null,
         };
       }
@@ -111,11 +119,12 @@ function extractCandidate(candidate, text, o) {
         return {
           token: tokenKey ? extractYamlScalar(text, tokenKey) : null,
           baseUrl: candidate.baseUrlKey ? normalizeBaseUrl(extractYamlScalar(text, candidate.baseUrlKey)) : null,
+          model: candidate.modelKey ? extractYamlScalar(text, candidate.modelKey) : null,
           error: null,
         };
       }
       default:
-        return { token: null, baseUrl: null, error: `unknown format: ${candidate.format}` };
+        return { token: null, baseUrl: null, model: null, error: `unknown format: ${candidate.format}` };
     }
   } catch (err) {
     return { token: null, baseUrl: null, error: err && err.message ? err.message : "parse failed" };
@@ -131,6 +140,7 @@ function readAgentCredential(source, opts = {}) {
     token: null,
     tokenMasked: null,
     baseUrl: null,
+    model: null,
     sourcePath: null,
     error: null,
   };
@@ -139,10 +149,11 @@ function readAgentCredential(source, opts = {}) {
     const { text, missing, error: readErr } = readText(o, filePath);
     if (missing) continue;
     if (readErr) { if (!result.error) result.error = readErr; continue; }
-    const { token, baseUrl, error } = extractCandidate(candidate, text, o);
-    if (error && !result.error) result.error = error;
-    if (token && !result.token) { result.token = token; result.sourcePath = filePath; }
-    if (baseUrl && !result.baseUrl) result.baseUrl = baseUrl;
+    const extracted = extractCandidate(candidate, text, o);
+    if (extracted.error && !result.error) result.error = extracted.error;
+    if (extracted.token && !result.token) { result.token = extracted.token; result.sourcePath = filePath; }
+    if (extracted.baseUrl && !result.baseUrl) result.baseUrl = extracted.baseUrl;
+    if (extracted.model && !result.model) result.model = extracted.model;
   }
   if (result.token) {
     result.found = true;
@@ -162,6 +173,7 @@ function readAllCredentials(opts = {}) {
       hasToken: Boolean(r.token),
       tokenMasked: r.tokenMasked,
       baseUrl: r.baseUrl,
+      model: r.model,
       sourcePath: r.sourcePath,
       error: r.error,
     };

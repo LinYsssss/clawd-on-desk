@@ -35,3 +35,10 @@ test("getCredentialSources returns a mutable copy, not the frozen source", () =>
   copy.push({});
   assert.strictEqual(CREDENTIAL_SOURCES.length, EXPECTED_IDS.length);
 });
+
+test("claude/codex/gemini candidates carry a modelKey", () => {
+  const byId = (id) => CREDENTIAL_SOURCES.find((s) => s.agentId === id);
+  assert.strictEqual(byId("claude-code").candidates[0].modelKey, "ANTHROPIC_MODEL");
+  assert.strictEqual(byId("codex").candidates[1].modelKey, "model");
+  assert.strictEqual(byId("gemini-cli").candidates[0].modelKey, "GEMINI_MODEL");
+});
