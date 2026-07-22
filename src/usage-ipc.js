@@ -8,9 +8,9 @@
 const os = require("os");
 const records = require("./usage-records");
 const { scanClaudeUsage, scanCodexUsage } = require("./usage-scan");
-const { aggregateUsage } = require("./usage-aggregate");
+const { aggregateUsage, aggregateByModel, aggregateByAgent } = require("./usage-aggregate");
 
-const EMPTY = { requests: 0, input: 0, output: 0, cacheRead: 0, cacheCreation: 0, totalTokens: 0, cost: 0, cacheHitRate: 0 };
+const EMPTY = { requests: 0, input: 0, output: 0, cacheRead: 0, cacheCreation: 0, totalTokens: 0, cost: 0, cacheHitRate: 0, byModel: [], byAgent: [] };
 
 function syncAndAggregate({ fs, homeDir = os.homedir() } = {}) {
   const opts = fs ? { fs, homeDir } : { homeDir };
@@ -20,7 +20,8 @@ function syncAndAggregate({ fs, homeDir = os.homedir() } = {}) {
   const b = scanCodexUsage({ ...opts, records: a.records, syncState: a.syncState });
   if (a.imported > 0 || b.imported > 0) records.saveRecords(b.records, opts);
   records.saveSyncState(b.syncState, opts);
-  return aggregateUsage(Object.values(b.records));
+  const recs = Object.values(b.records);
+  return { ...aggregateUsage(recs), byModel: aggregateByModel(recs), byAgent: aggregateByAgent(recs) };
 }
 
 function registerUsageIpc({ ipcMain, sync = syncAndAggregate }) {
