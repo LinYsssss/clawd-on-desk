@@ -21,66 +21,118 @@
   const usd = (x) => "$" + Number(x || 0).toFixed(2);
 
   // ── Usage statistics ──────────────────────────────────────────────
-  function statTile(label, value) {
-    const tile = document.createElement("div");
-    tile.className = "about-info-row";
-    const l = document.createElement("div"); l.className = "about-info-label"; l.textContent = label;
-    const v = document.createElement("div"); v.className = "about-info-value"; v.textContent = value;
-    tile.appendChild(l); tile.appendChild(v);
-    return tile;
+  function el(tag, cls, text) {
+    const e = document.createElement(tag);
+    if (cls) e.className = cls;
+    if (text != null) e.textContent = text;
+    return e;
   }
 
-  function breakdownRow(name, detail) {
-    const row = document.createElement("div");
-    row.className = "about-info-row";
-    const l = document.createElement("div");
-    l.className = "about-info-label";
-    l.textContent = name;
-    const v = document.createElement("div");
-    v.className = "about-info-value";
-    v.style.opacity = "0.85";
-    v.style.fontSize = "12px";
-    v.textContent = detail;
-    row.appendChild(l); row.appendChild(v);
-    return row;
+  // Compact token count: 万/亿 for zh/ja, K/M/B otherwise (matches cc-switch).
+  function compact(v) {
+    v = Number(v || 0);
+    if (!isFinite(v) || v <= 0) return "0";
+    const lang = (helpers.getLang && helpers.getLang()) || "en";
+    const tw = lang === "zh-TW" || lang.indexOf("Hant") !== -1;
+    if (lang.indexOf("zh") === 0 || lang.indexOf("ja") === 0) {
+      if (v >= 1e8) return (v / 1e8).toFixed(2) + (tw ? " 億" : " 亿");
+      if (v >= 1e4) return (v / 1e4).toFixed(1) + (tw ? " 萬" : " 万");
+      return v.toLocaleString();
+    }
+    if (v >= 1e9) return (v / 1e9).toFixed(2) + "B";
+    if (v >= 1e6) return (v / 1e6).toFixed(2) + "M";
+    if (v >= 1e3) return (v / 1e3).toFixed(1) + "K";
+    return v.toLocaleString();
+  }
+
+  function miniStat(color, label, value) {
+    const s = el("div", "usage-stat");
+    const k = el("div", "k");
+    const dot = el("span", "dot"); dot.style.background = color;
+    k.appendChild(dot); k.appendChild(el("span", null, label));
+    s.appendChild(k);
+    s.appendChild(el("div", "v", value));
+    return s;
+  }
+
+  function breakdownTable(sec, titleKey, rows, maxTokens) {
+    sec.appendChild(el("div", "usage-sub", t(titleKey)));
+    const table = el("div", "usage-table");
+    for (const g of rows) {
+      const row = el("div", "usage-trow");
+      const bar = el("div", "barbg");
+      bar.style.width = maxTokens > 0 ? Math.max(2, (g.totalTokens / maxTokens) * 100) + "%" : "0";
+      row.appendChild(bar);
+      row.appendChild(el("div", "name", g.displayName || g.key));
+      const nums = el("div", "nums");
+      nums.appendChild(el("span", null, num(g.requests)));
+      nums.appendChild(el("span", null, compact(g.totalTokens)));
+      nums.appendChild(el("span", "c", usd(g.cost)));
+      row.appendChild(nums);
+      table.appendChild(row);
+    }
+    sec.appendChild(table);
   }
 
   function renderUsageStats(parent) {
     if (!window.usage || typeof window.usage.stats !== "function") return;
-    const sec = document.createElement("section");
-    sec.className = "section";
-    const h = document.createElement("h3");
-    h.textContent = t("usageTitle");
-    sec.appendChild(h);
+    const sec = el("section", "section");
+    sec.appendChild(el("h3", null, t("usageTitle")));
     parent.appendChild(sec);
     window.usage.stats().then((s) => {
       if (!s) return;
-      sec.appendChild(statTile(t("usageRealTokens"), num(s.totalTokens)));
-      sec.appendChild(statTile(t("usageRequests"), num(s.requests)));
-      sec.appendChild(statTile(t("usageCost"), "$" + Number(s.cost || 0).toFixed(4)));
-      sec.appendChild(statTile(t("usageInput"), num(s.input)));
-      sec.appendChild(statTile(t("usageOutput"), num(s.output)));
-      sec.appendChild(statTile(t("usageCacheCreate"), num(s.cacheCreation)));
-      sec.appendChild(statTile(t("usageCacheHit"), num(s.cacheRead)));
-      sec.appendChild(statTile(t("usageCacheRate"), (Number(s.cacheHitRate || 0) * 100).toFixed(1) + "%"));
 
-      if (Array.isArray(s.byAgent) && s.byAgent.length) {
-        const ah = document.createElement("h3");
-        ah.textContent = t("usageByAgent");
-        sec.appendChild(ah);
-        for (const g of s.byAgent) {
-          const name = AGENT_NAMES[g.key] || g.key;
-          sec.appendChild(breakdownRow(name, `${num(g.requests)} · ${num(g.totalTokens)} · ${usd(g.cost)}`));
-        }
+      const hero = el("div", "usage-hero");
+      const top = el("div", "usage-hero-top");
+      const total = el("div", "usage-hero-total");
+      total.appendChild(el("div", "lbl", t("usageRealTokens")));
+      const numline = el("div");
+      numline.appendChild(el("span", "num", num(s.totalTokens)));
+      numline.appendChild(el("span", "approx", "≈ " + compact(s.totalTokens)));
+      total.appendChild(numline);
+      top.appendChild(total);
+
+      const pill = el("div", "usage-hero-pill");
+      const c1 = el("div", "col");
+      c1.appendChild(el("div", "k", t("usageRequests")));
+      c1.appendChild(el("div", "v", num(s.requests)));
+      pill.appendChild(c1);
+      pill.appendChild(el("div", "sep"));
+      const c2 = el("div", "col");
+      c2.appendChild(el("div", "k", t("usageCost")));
+      c2.appendChild(el("div", "v cost", "$" + Number(s.cost || 0).toFixed(2)));
+      pill.appendChild(c2);
+      top.appendChild(pill);
+      hero.appendChild(top);
+
+      const grid = el("div", "usage-grid");
+      grid.appendChild(miniStat("#3b82f6", t("usageInput"), compact(s.input)));
+      grid.appendChild(miniStat("#a855f7", t("usageOutput"), compact(s.output)));
+      grid.appendChild(miniStat("#f59e0b", t("usageCacheCreate"), compact(s.cacheCreation)));
+      grid.appendChild(miniStat("#10b981", t("usageCacheHit"), compact(s.cacheRead)));
+      const rate = el("div", "usage-stat usage-rate");
+      const rt = el("div", "rt");
+      rt.appendChild(el("span", null, t("usageCacheRate")));
+      const pct = Math.max(0, Math.min(100, Number(s.cacheHitRate || 0) * 100));
+      rt.appendChild(el("span", "pct", pct.toFixed(1) + "%"));
+      rate.appendChild(rt);
+      const barwrap = el("div", "bar");
+      const fill = el("div", "fill"); fill.style.width = pct + "%";
+      barwrap.appendChild(fill);
+      rate.appendChild(barwrap);
+      grid.appendChild(rate);
+      hero.appendChild(grid);
+      sec.appendChild(hero);
+
+      const agents = Array.isArray(s.byAgent)
+        ? s.byAgent.map((g) => ({ ...g, displayName: AGENT_NAMES[g.key] || g.key }))
+        : [];
+      if (agents.length) {
+        breakdownTable(sec, "usageByAgent", agents, Math.max(...agents.map((g) => g.totalTokens), 1));
       }
-
-      if (Array.isArray(s.byModel) && s.byModel.length) {
-        const mh = document.createElement("h3");
-        mh.textContent = t("usageByModel");
-        sec.appendChild(mh);
-        for (const g of s.byModel.slice(0, 15)) {
-          sec.appendChild(breakdownRow(g.key, `${num(g.requests)} · ${num(g.totalTokens)} · ${usd(g.cost)}`));
-        }
+      const models = Array.isArray(s.byModel) ? s.byModel.slice(0, 15) : [];
+      if (models.length) {
+        breakdownTable(sec, "usageByModel", models, Math.max(...models.map((g) => g.totalTokens), 1));
       }
     }).catch(() => {});
   }
