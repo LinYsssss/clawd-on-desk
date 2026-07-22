@@ -145,3 +145,161 @@ function scanClaudeUsage({ fs = fsDefault, homeDir = os.homedir(), records = {},
 }
 
 module.exports = { scanClaudeUsage, collectClaudeFiles, scanClaudeFile, claudeProjectsDir };
+
+// ── Codex ──────────────────────────────────────────────────────────────
+// Codex writes ~/.codex/sessions/YYYY/MM/DD/*.jsonl (+ archived_sessions/).
+// Each turn emits an event_msg `token_count` carrying CUMULATIVE totals; usage
+// per turn is the saturating delta between consecutive events. Mirrors
+// cc-switch's session_usage_codex.rs, minus the fork history-replay handling
+// (a documented edge that can slightly over-count subagent/fork sessions).
+// Codex input_tokens INCLUDES cached input, so fresh input = input - cached.
+
+function codexSessionsDir(homeDir) {
+  return path.join(homeDir || os.homedir(), ".codex", "sessions");
+}
+function codexArchivedDir(homeDir) {
+  return path.join(homeDir || os.homedir(), ".codex", "archived_sessions");
+}
+
+function collectJsonlRecursive(fs, dir, out, depth, maxDepth) {
+  for (const name of safeReaddir(fs, dir)) {
+    const p = path.join(dir, name);
+    const st = safeStat(fs, p);
+    if (!st) continue;
+    if (st.isDirectory()) {
+      if (depth < maxDepth) collectJsonlRecursive(fs, p, out, depth + 1, maxDepth);
+    } else if (st.isFile() && name.endsWith(".jsonl")) {
+      out.push(p);
+    }
+  }
+}
+
+function collectCodexFiles(fs, homeDir) {
+  const out = [];
+  collectJsonlRecursive(fs, codexSessionsDir(homeDir), out, 0, 3);
+  pushJsonlChildren(fs, codexArchivedDir(homeDir), out);
+  return out;
+}
+
+// lowercase -> strip "provider/" prefix -> strip ISO / compact date suffix
+function normalizeCodexModel(raw) {
+  if (typeof raw !== "string" || !raw) return "unknown";
+  let name = raw.toLowerCase();
+  const slash = name.lastIndexOf("/");
+  if (slash !== -1) name = name.slice(slash + 1);
+  name = name.replace(/-\d{4}-\d{2}-\d{2}$/, "");
+  name = name.replace(/-\d{8}$/, "");
+  return name || "unknown";
+}
+
+function codexCumulative(usage) {
+  if (!usage || typeof usage !== "object") return null;
+  const n = (v) => { const x = Number(v); return Number.isFinite(x) && x >= 0 ? x : 0; };
+  return {
+    input: n(usage.input_tokens),
+    cachedInput: usage.cached_input_tokens != null ? n(usage.cached_input_tokens) : n(usage.cache_read_input_tokens),
+    output: n(usage.output_tokens),
+  };
+}
+
+function scanCodexFile(fs, filePath, prev) {
+  const st = safeStat(fs, filePath);
+  if (!st) return null;
+  const mtime = st.mtimeMs || 0;
+  if (prev && mtime <= prev.mtime) return { unchanged: true, mtime, records: [] };
+  let text;
+  try { text = fs.readFileSync(filePath, "utf8"); } catch { return null; }
+  const threadId = path.basename(filePath).replace(/\.jsonl$/, "");
+  let currentModel = "unknown";
+  let prevTotal = null;
+  let eventIndex = 0;
+  const emitted = [];
+  const parts = text.split(/\r?\n/);
+  if (parts.length && parts[parts.length - 1] === "") parts.pop();
+  for (const rawLine of parts) {
+    const line = rawLine.trim();
+    if (!line) continue;
+    if (!line.includes('"event_msg"') && !line.includes('"turn_context"') && !line.includes('"session_meta"')) continue;
+    if (line.includes('"event_msg"') && !line.includes('"token_count"')) continue;
+    let value;
+    try { value = JSON.parse(line); } catch { continue; }
+    const type = value && typeof value.type === "string" ? value.type : null;
+    if (type === "turn_context") {
+      const payload = value.payload || {};
+      const model = payload.model || (payload.info && payload.info.model);
+      if (typeof model === "string") currentModel = normalizeCodexModel(model);
+      continue;
+    }
+    if (type !== "event_msg") continue;
+    const payload = value.payload;
+    if (!payload || payload.type !== "token_count") continue;
+    const info = payload.info;
+    if (!info || typeof info !== "object") continue;
+    const model = info.model || info.model_name || payload.model;
+    if (typeof model === "string") currentModel = normalizeCodexModel(model);
+    let cumulative; let isTotal;
+    if (info.total_token_usage != null) { cumulative = codexCumulative(info.total_token_usage); isTotal = true; }
+    else if (info.last_token_usage != null) { cumulative = codexCumulative(info.last_token_usage); isTotal = false; }
+    else continue;
+    if (!cumulative) continue;
+    let delta;
+    if (isTotal) {
+      const p = prevTotal;
+      delta = p
+        ? { input: Math.max(0, cumulative.input - p.input), cachedInput: Math.max(0, cumulative.cachedInput - p.cachedInput), output: Math.max(0, cumulative.output - p.output) }
+        : { input: cumulative.input, cachedInput: cumulative.cachedInput, output: cumulative.output };
+      prevTotal = cumulative;
+    } else {
+      delta = { input: cumulative.input, cachedInput: cumulative.cachedInput, output: cumulative.output };
+    }
+    const cachedInput = Math.min(delta.cachedInput, delta.input);
+    if (delta.input === 0 && delta.output === 0 && cachedInput === 0) continue;
+    eventIndex += 1;
+    emitted.push({
+      requestId: `codex:${threadId}:${eventIndex}`,
+      model: currentModel,
+      input: Math.max(0, delta.input - cachedInput), // fresh input
+      output: delta.output,
+      cacheRead: cachedInput,
+      ts: typeof value.timestamp === "string" ? value.timestamp : null,
+    });
+  }
+  return { unchanged: false, mtime, records: emitted };
+}
+
+function scanCodexUsage({ fs = fsDefault, homeDir = os.homedir(), records = {}, syncState = { files: {} }, now } = {}) {
+  if (!syncState.files) syncState.files = {};
+  const nowEpoch = Number.isFinite(now) ? now : Math.floor(Date.now() / 1000);
+  let imported = 0;
+  for (const filePath of collectCodexFiles(fs, homeDir)) {
+    const prev = syncState.files[filePath];
+    const res = scanCodexFile(fs, filePath, prev);
+    if (!res) continue;
+    if (!res.unchanged) {
+      for (const e of res.records) {
+        const record = {
+          ts: isoToEpoch(e.ts, nowEpoch),
+          agentId: "codex",
+          model: e.model,
+          input: e.input,
+          output: e.output,
+          cacheRead: e.cacheRead,
+          cacheCreation: 0,
+          status: 200,
+        };
+        const existing = records[e.requestId];
+        if (!existing || totalTokens(record) > totalTokens(existing)) {
+          records[e.requestId] = record;
+          imported += 1;
+        }
+      }
+    }
+    syncState.files[filePath] = { mtime: res.mtime, offset: 0 };
+  }
+  return { records, syncState, imported };
+}
+
+module.exports = {
+  scanClaudeUsage, collectClaudeFiles, scanClaudeFile, claudeProjectsDir,
+  scanCodexUsage, collectCodexFiles, scanCodexFile, normalizeCodexModel, codexSessionsDir,
+};
