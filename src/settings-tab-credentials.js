@@ -74,66 +74,100 @@
     sec.appendChild(table);
   }
 
+  // Range selector: key in s.ranges → i18n label key. "today" is the default.
+  const RANGES = [
+    ["today", "usageRangeToday"],
+    ["last7", "usageRange7"],
+    ["last30", "usageRange30"],
+    ["all", "usageRangeAll"],
+  ];
+
+  // Render the hero card + mini-stat grid + breakdown tables for one range.
+  function renderRangeBody(body, r) {
+    body.innerHTML = "";
+    if (!r) return;
+
+    const hero = el("div", "usage-hero");
+    const top = el("div", "usage-hero-top");
+    const total = el("div", "usage-hero-total");
+    total.appendChild(el("div", "lbl", t("usageRealTokens")));
+    const numline = el("div");
+    numline.appendChild(el("span", "num", num(r.totalTokens)));
+    numline.appendChild(el("span", "approx", "≈ " + compact(r.totalTokens)));
+    total.appendChild(numline);
+    top.appendChild(total);
+
+    const pill = el("div", "usage-hero-pill");
+    const c1 = el("div", "col");
+    c1.appendChild(el("div", "k", t("usageRequests")));
+    c1.appendChild(el("div", "v", num(r.requests)));
+    pill.appendChild(c1);
+    pill.appendChild(el("div", "sep"));
+    const c2 = el("div", "col");
+    c2.appendChild(el("div", "k", t("usageCost")));
+    c2.appendChild(el("div", "v cost", "$" + Number(r.cost || 0).toFixed(2)));
+    pill.appendChild(c2);
+    top.appendChild(pill);
+    hero.appendChild(top);
+
+    const grid = el("div", "usage-grid");
+    grid.appendChild(miniStat("#3b82f6", t("usageInput"), compact(r.input)));
+    grid.appendChild(miniStat("#a855f7", t("usageOutput"), compact(r.output)));
+    grid.appendChild(miniStat("#f59e0b", t("usageCacheCreate"), compact(r.cacheCreation)));
+    grid.appendChild(miniStat("#10b981", t("usageCacheHit"), compact(r.cacheRead)));
+    const rate = el("div", "usage-stat usage-rate");
+    const rt = el("div", "rt");
+    rt.appendChild(el("span", null, t("usageCacheRate")));
+    const pct = Math.max(0, Math.min(100, Number(r.cacheHitRate || 0) * 100));
+    rt.appendChild(el("span", "pct", pct.toFixed(1) + "%"));
+    rate.appendChild(rt);
+    const barwrap = el("div", "bar");
+    const fill = el("div", "fill"); fill.style.width = pct + "%";
+    barwrap.appendChild(fill);
+    rate.appendChild(barwrap);
+    grid.appendChild(rate);
+    hero.appendChild(grid);
+    body.appendChild(hero);
+
+    const agents = Array.isArray(r.byAgent)
+      ? r.byAgent.map((g) => ({ ...g, displayName: AGENT_NAMES[g.key] || g.key }))
+      : [];
+    if (agents.length) {
+      breakdownTable(body, "usageByAgent", agents, Math.max(...agents.map((g) => g.totalTokens), 1));
+    }
+    const models = Array.isArray(r.byModel) ? r.byModel.slice(0, 15) : [];
+    if (models.length) {
+      breakdownTable(body, "usageByModel", models, Math.max(...models.map((g) => g.totalTokens), 1));
+    }
+  }
+
   function renderUsageStats(parent) {
     if (!window.usage || typeof window.usage.stats !== "function") return;
     const sec = el("section", "section");
-    sec.appendChild(el("h3", null, t("usageTitle")));
+    const head = el("div", "usage-head");
+    head.appendChild(el("h3", null, t("usageTitle")));
+    const tabs = el("div", "usage-tabs");
+    head.appendChild(tabs);
+    sec.appendChild(head);
+    const body = el("div", "usage-body");
+    sec.appendChild(body);
     parent.appendChild(sec);
+
     window.usage.stats().then((s) => {
-      if (!s) return;
-
-      const hero = el("div", "usage-hero");
-      const top = el("div", "usage-hero-top");
-      const total = el("div", "usage-hero-total");
-      total.appendChild(el("div", "lbl", t("usageRealTokens")));
-      const numline = el("div");
-      numline.appendChild(el("span", "num", num(s.totalTokens)));
-      numline.appendChild(el("span", "approx", "≈ " + compact(s.totalTokens)));
-      total.appendChild(numline);
-      top.appendChild(total);
-
-      const pill = el("div", "usage-hero-pill");
-      const c1 = el("div", "col");
-      c1.appendChild(el("div", "k", t("usageRequests")));
-      c1.appendChild(el("div", "v", num(s.requests)));
-      pill.appendChild(c1);
-      pill.appendChild(el("div", "sep"));
-      const c2 = el("div", "col");
-      c2.appendChild(el("div", "k", t("usageCost")));
-      c2.appendChild(el("div", "v cost", "$" + Number(s.cost || 0).toFixed(2)));
-      pill.appendChild(c2);
-      top.appendChild(pill);
-      hero.appendChild(top);
-
-      const grid = el("div", "usage-grid");
-      grid.appendChild(miniStat("#3b82f6", t("usageInput"), compact(s.input)));
-      grid.appendChild(miniStat("#a855f7", t("usageOutput"), compact(s.output)));
-      grid.appendChild(miniStat("#f59e0b", t("usageCacheCreate"), compact(s.cacheCreation)));
-      grid.appendChild(miniStat("#10b981", t("usageCacheHit"), compact(s.cacheRead)));
-      const rate = el("div", "usage-stat usage-rate");
-      const rt = el("div", "rt");
-      rt.appendChild(el("span", null, t("usageCacheRate")));
-      const pct = Math.max(0, Math.min(100, Number(s.cacheHitRate || 0) * 100));
-      rt.appendChild(el("span", "pct", pct.toFixed(1) + "%"));
-      rate.appendChild(rt);
-      const barwrap = el("div", "bar");
-      const fill = el("div", "fill"); fill.style.width = pct + "%";
-      barwrap.appendChild(fill);
-      rate.appendChild(barwrap);
-      grid.appendChild(rate);
-      hero.appendChild(grid);
-      sec.appendChild(hero);
-
-      const agents = Array.isArray(s.byAgent)
-        ? s.byAgent.map((g) => ({ ...g, displayName: AGENT_NAMES[g.key] || g.key }))
-        : [];
-      if (agents.length) {
-        breakdownTable(sec, "usageByAgent", agents, Math.max(...agents.map((g) => g.totalTokens), 1));
+      const ranges = (s && s.ranges) || {};
+      const buttons = {};
+      function select(key) {
+        for (const k of Object.keys(buttons)) buttons[k].classList.toggle("active", k === key);
+        renderRangeBody(body, ranges[key]);
       }
-      const models = Array.isArray(s.byModel) ? s.byModel.slice(0, 15) : [];
-      if (models.length) {
-        breakdownTable(sec, "usageByModel", models, Math.max(...models.map((g) => g.totalTokens), 1));
+      for (const [key, labelKey] of RANGES) {
+        const b = el("button", "usage-tab", t(labelKey));
+        b.type = "button";
+        b.addEventListener("click", () => select(key));
+        buttons[key] = b;
+        tabs.appendChild(b);
       }
+      select("today"); // default to the current day
     }).catch(() => {});
   }
 
