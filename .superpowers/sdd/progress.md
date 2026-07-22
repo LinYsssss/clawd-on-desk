@@ -59,5 +59,17 @@ Plan: docs/superpowers/plans/2026-07-20-phase2-sp2-usage-parse-store.md
 - SP3 usage-pricing.js (per-model price table + costOf) — c866b1f (3/3)
 - SP4-T1 usage-aggregate.js + usage-ipc.js (usage:stats) + preload/main — 6669c86 (aggregate 2/2, ipc 1/1)
 - SP4-T2 usage stats panel in Tokens tab + i18n — 15353fd
-Phase 2 COMPLETE. Full new-module suite 72/72. Usage panel shows consumed tokens / requests /
-$cost / new input / output / cache write / cache hit / cache-hit-rate (cc-switch parity).
+
+## PIVOT (user feedback): cc-switch does NOT use a proxy — it reads session logs.
+Confirmed from cc-switch-main/src-tauri/src/services/session_usage*.rs: usage stats come from reading
+each CLI's own session logs, not the proxy (proxy is a separate optional path). Rebuilt accordingly:
+- usage-pricing.js: swapped in cc-switch's real seed_model_pricing values + prefix match — 5eaad4b
+- usage-log-parser.js: Claude assistant-line parser — de7c563
+- usage-records.js (keyed store + sync state) + usage-scan.js (incremental Claude scan) — 5dd71c8
+- usage-ipc.js: usage:stats runs scan→merge→aggregate; main boot-warms; REMOVED the proxy
+  (proxy-*.js, response usage-parser/usage-store, toggle, preload) — b553395
+- usage-scan.js +Codex (cumulative token_count delta, model normalize) — 6cf7410
+Verified on REAL logs: Claude+Codex = 1.39B tokens, 12,942 requests, $1,189, 91.8% cache hit.
+67/67 usage/credential tests. Panel live in dev build.
+Known edge: Codex fork/subagent history-replay not handled (may slightly over-count fork sessions).
+Not yet done: Gemini (~/.gemini/tmp/*/chats) and opencode (~/.local/share/opencode/opencode.db).
